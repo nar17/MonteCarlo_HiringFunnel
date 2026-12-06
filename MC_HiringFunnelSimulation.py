@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 # THINGS TO CHANGE
 # - New vacancies are created with a Poisson distribution, we should get actual historical data
 # - The first two iterations of the MC simulation do not really continue from the current state (i.e. 
-# it does not account for hires already in the pipline)
+# it does not account for hires already in the pipeline)
 
 def main():
     
