@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 
 # Important terminology:
 # - Recruitment action: The hiring process initiated through an RPA.
+# - Applicant List: the list of all who applied to a single recruitment action
 # - Certificate: A list of eligible candidates referred to the hiring manager for consideration.
 # - Selection: An individual candidate selected from a certificate.
 # - Tentative Job Offer (TJO): A preliminary job offer extended to a selected candidate.
@@ -276,7 +277,9 @@ def process_historical_data(csv_file, pay_period_length):
         "RPA_Initiated_Date",
         "Cert_Issued_Date",
         "TJO_Accepted_Date",
-        "EOD_Date"
+        "EOD_Date",
+        "Application_Closing_Date",
+        "HR_Screening_Completed_Date"
     ]
 
     for column in date_columns:
