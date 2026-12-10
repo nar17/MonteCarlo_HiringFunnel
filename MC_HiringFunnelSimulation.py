@@ -4,7 +4,6 @@ import matplotlib.pyplot as plt
 
 # Important terminology:
 # - Recruitment action: The hiring process initiated through an RPA.
-# - Applicant List: the list of all who applied to a single recruitment action
 # - Certificate: A list of eligible candidates referred to the hiring manager for consideration.
 # - Selection: An individual candidate selected from a certificate.
 # - Tentative Job Offer (TJO): A preliminary job offer extended to a selected candidate.
@@ -82,11 +81,16 @@ def main():
     # Number of Monte Carlo simulations
     number_of_simulations = 100
 
-    # Vacancy rates from each simulation
+    # Initialize arrays to store results from each simulation
     vacancy_rate_results = np.zeros((number_of_simulations, simulation_periods + 1))
-
-
-
+    
+    # Recruitment pipeline results by stage for visualizations
+    recruitment_pipeline_results = np.zeros((number_of_simulations, simulation_periods + 1))
+    applicantlist_results = np.zeros((number_of_simulations, simulation_periods + 1))
+    certificate_results = np.zeros((number_of_simulations, simulation_periods + 1))
+    tjo_results = np.zeros((number_of_simulations, simulation_periods + 1))
+    eod_results = np.zeros((number_of_simulations, simulation_periods + 1))
+    
     ##### Monte Carlo Simulation #####
 
     for simulation in range(number_of_simulations):
@@ -150,12 +154,14 @@ def main():
                     "period_initiated": period,
                     
                     # Sampled stage durations
-                    "rpa_to_cert_duration": stage_durations[0],
-                    "cert_to_tjo_duration": stage_durations[1],
-                    "tjo_to_eod_duration": stage_durations[2],
+                    "rpa_to_appl_duration": stage_durations[0],
+                    "appl_to_cert_duration": stage_durations[1],
+                    "cert_to_tjo_duration": stage_durations[2],
+                    "tjo_to_eod_duration": stage_durations[3],
                     
                     # Scheduled completion periods
-                    "period_certificate": period + stage_durations[0],
+                    "period_applicantlist": period + stage_durations[0],
+                    "period_cert": None,
                     "period_tjo": None,
                     "period_eod": None,
                     
@@ -171,14 +177,20 @@ def main():
                 
             for recruitment in recruitment_pipeline:
                 
+                # Advance recruitments where Applicant List has been created
+                if (recruitment["period_applicantlist"] <= period and recruitment["period_cert"] is None):
+                    
+                    # Update Certificate period
+                    recruitment["period_cert"] = recruitment["period_applicantlist"] + recruitment["appl_to_cert_duration"]
+                
                 # Generate selections for eligible recruitments                
-                if (recruitment["period_certificate"] <= period and recruitment["period_tjo"] is None):
+                if (recruitment["period_cert"] is not None and recruitment["period_cert"] <= period and recruitment["period_tjo"] is None):
                     
                     # Sample the number of selections from historical data
                     recruitment["number_of_selections"] = np.random.choice(selections_per_recruitment)
                     
                     # Update TJO period
-                    recruitment["period_tjo"] = recruitment["period_certificate"] + recruitment["cert_to_tjo_duration"]
+                    recruitment["period_tjo"] = recruitment["period_cert"] + recruitment["cert_to_tjo_duration"]
                     
                 # Generate TJOs for eligible selections
                 if (recruitment["period_tjo"] is not None and recruitment["period_tjo"] <= period and recruitment["period_eod"] is None):
@@ -218,17 +230,16 @@ def main():
             for recruitment in recruitment_pipeline:
 
                 # Keep recruitment actions that have not reached EOD
-                if (recruitment["period_eod"] is None
-                        or recruitment["period_eod"] > period):
+                if (recruitment["period_eod"] is None or recruitment["period_eod"] > period):
 
                     remaining_pipeline.append(recruitment)
 
             recruitment_pipeline = remaining_pipeline
+            
+            
 
             # Calculate vacancy rate
-            vacancy_rate_results[simulation, period + 1] = (
-                current_vacancies / total_positions
-            )
+            vacancy_rate_results[simulation, period + 1] = (current_vacancies / total_positions)
 
 
     # ============================================================
@@ -389,14 +400,16 @@ def process_historical_data(csv_file, pay_period_length):
     ##### Hiring Timelines #####
 
     # Calculate time between each hiring stage
-    data["RPA_to_Cert"] = (data["Cert_Issued_Date"] - data["RPA_Initiated_Date"]).dt.days
+    data["RPA_to_Appl"] = (data["Application_Closing_Date"] - data["RPA_Initiated_Date"]).dt.days
+    data["Appl_to_Cert"] = (data["Cert_Issued_Date"] -data["Application_Closing_Date"]).dt.days
     data["Cert_to_TJO"] = (data["TJO_Accepted_Date"] - data["Cert_Issued_Date"]).dt.days
     data["TJO_to_EOD"] = (data["EOD_Date"] - data["TJO_Accepted_Date"]).dt.days
 
     # Remove missing observations    
     complete_timelines = data.dropna(
         subset=[
-            "RPA_to_Cert",
+            "RPA_to_Appl",
+            "Appl_to_Cert",
             "Cert_to_TJO",
             "TJO_to_EOD"
         ]
@@ -407,17 +420,20 @@ def process_historical_data(csv_file, pay_period_length):
     for i in range(len(complete_timelines)):
 
         # Extract timeline value
-        rpa_to_cert = complete_timelines["RPA_to_Cert"].values[i]
+        rpa_to_appl = complete_timelines["RPA_to_Appl"].values[i]
+        appl_to_cert = complete_timelines["Appl_to_Cert"].values[i]
         cert_to_tjo = complete_timelines["Cert_to_TJO"].values[i]
         tjo_to_eod = complete_timelines["TJO_to_EOD"].values[i]
 
         # Convert observed durations into pay periods
-        rpa_to_cert = int(np.ceil(rpa_to_cert / pay_period_length))
+        rpa_to_appl = int(np.ceil(rpa_to_appl / pay_period_length))
+        appl_to_cert = int(np.ceil(appl_to_cert / pay_period_length))
         cert_to_tjo = int(np.ceil(cert_to_tjo / pay_period_length))
         tjo_to_eod = int(np.ceil(tjo_to_eod / pay_period_length))
 
         historical_timelines_pp.append([
-            rpa_to_cert,
+            rpa_to_appl,
+            appl_to_cert,
             cert_to_tjo,
             tjo_to_eod
         ])
