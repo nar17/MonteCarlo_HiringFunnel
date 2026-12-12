@@ -52,26 +52,6 @@ def process_historical_data(csv_file, pay_period_length):
 
         recruitments_per_pp.append(count)
 
-    # Generate pay-period numbers starting at 1
-    pay_period_numbers = range(1, len(recruitments_per_pp) + 1)
-
-    # Plot recruitment volume
-    plt.figure(figsize=(10, 5))
-
-    plt.bar(
-        pay_period_numbers,
-        recruitments_per_pp,
-        edgecolor="black"
-    )
-
-    plt.xlabel("Pay Period")
-    plt.ylabel("Number of Recruitments")
-    plt.title("Recruitment Actions per Pay Period")
-    plt.grid(axis="y")
-
-    plt.show()
-
-
     ##### Historical Hiring Funnel Statistics #####
 
     # Number of recruitment actions that resulted in at least one candidate being selected
@@ -96,10 +76,10 @@ def process_historical_data(csv_file, pay_period_length):
     selections_per_recruitment = data["Selections_TJOs"].values.tolist()
 
     # Display the percentage of activity progressing through the different stages of the hiring process.
-    print("\nCONVERSION RATES")
+    print("\n HISTORICAL CONVERSION RATES")
     print("-----------------------------------")
     print(f"Recruitment selection rate: {selection_rate:.2%}")
-    print(f"Selection-to-hire stick rate: {stick_rate:.2%}")
+    print(f"Temporary Job Offer to Hire stick rate: {stick_rate:.2%}")
     print(f"Average hires per recruitment action: {overall_hiring_rate:.2%}")
 
 
@@ -110,39 +90,38 @@ def process_historical_data(csv_file, pay_period_length):
     data["Appl_to_Cert"] = (data["Cert_Issued_Date"] - data["Application_Closing_Date"]).dt.days
     data["Cert_to_TJO"] = (data["TJO_Accepted_Date"] - data["Cert_Issued_Date"]).dt.days
     data["TJO_to_EOD"] = (data["EOD_Date"] - data["TJO_Accepted_Date"]).dt.days
+    
+    # Create separate lists for each hiring stage
+    rpa_to_appl_pp = []
+    appl_to_cert_pp = []
+    cert_to_tjo_pp = []
+    tjo_to_eod_pp = []
+    
+    for i in range(len(data)):
 
-    # Remove missing observations    
-    complete_timelines = data.dropna(
-        subset=[
-            "RPA_to_Appl",
-            "Appl_to_Cert",
-            "Cert_to_TJO",
-            "TJO_to_EOD"
-        ]
-    )
-        
-    historical_timelines_pp = []
+        # RPA initiation to application closing
+        if pd.notna(data["RPA_to_Appl"].values[i]):
+            days = data["RPA_to_Appl"].values[i]
+            periods = int(np.ceil(days / pay_period_length))
+            rpa_to_appl_pp.append(periods)
 
-    for i in range(len(complete_timelines)):
+        # Application closing to certificate issuance
+        if pd.notna(data["Appl_to_Cert"].values[i]):
+            days = data["Appl_to_Cert"].values[i]
+            periods = int(np.ceil(days / pay_period_length))
+            appl_to_cert_pp.append(periods)
 
-        # Extract timeline value
-        rpa_to_appl = complete_timelines["RPA_to_Appl"].values[i]
-        appl_to_cert = complete_timelines["Appl_to_Cert"].values[i]
-        cert_to_tjo = complete_timelines["Cert_to_TJO"].values[i]
-        tjo_to_eod = complete_timelines["TJO_to_EOD"].values[i]
+        # Certificate issuance to TJO acceptance
+        if pd.notna(data["Cert_to_TJO"].values[i]):
+            days = data["Cert_to_TJO"].values[i]
+            periods = int(np.ceil(days / pay_period_length))
+            cert_to_tjo_pp.append(periods)
 
-        # Convert observed durations into pay periods
-        rpa_to_appl = int(np.ceil(rpa_to_appl / pay_period_length))
-        appl_to_cert = int(np.ceil(appl_to_cert / pay_period_length))
-        cert_to_tjo = int(np.ceil(cert_to_tjo / pay_period_length))
-        tjo_to_eod = int(np.ceil(tjo_to_eod / pay_period_length))
-
-        historical_timelines_pp.append([
-            rpa_to_appl,
-            appl_to_cert,
-            cert_to_tjo,
-            tjo_to_eod
-        ])
+        # TJO acceptance to EOD
+        if pd.notna(data["TJO_to_EOD"].values[i]):
+            days = data["TJO_to_EOD"].values[i]
+            periods = int(np.ceil(days / pay_period_length))
+            tjo_to_eod_pp.append(periods)
 
     historical_results = {
 
@@ -154,7 +133,10 @@ def process_historical_data(csv_file, pay_period_length):
         "selections_per_recruitment": selections_per_recruitment,
         
         # Hiring Funnel Timelines
-        "historical_timelines_pp": historical_timelines_pp
+        "rpa_to_appl_pp": rpa_to_appl_pp,
+        "appl_to_cert_pp": appl_to_cert_pp,
+        "cert_to_tjo_pp": cert_to_tjo_pp,
+        "tjo_to_eod_pp": tjo_to_eod_pp
     }
 
     return historical_results
