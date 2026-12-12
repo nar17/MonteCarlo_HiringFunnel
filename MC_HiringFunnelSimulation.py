@@ -1,6 +1,6 @@
-import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+from historical_processing import process_historical_data
 
 # Important terminology:
 # - Recruitment action: The hiring process initiated through an RPA.
@@ -19,31 +19,46 @@ import matplotlib.pyplot as plt
 
 def main():
     
-    ##### Import and Process Historical Data #####
-
-    # Specify the historical data file
-    historical_data_file = "synthetic_federal_hiring_data.csv"
+    ##### Simulation Parameters and Initial Conditions #####
+    
+    # Pay period is 14 days
     pay_period_length = 14
 
-    # Process the historical data and retrieve simulation parameters
+    # Number of authorized positions in the Coast Guard
+    total_positions = 10000 
+
+    # Percentage of authorized positions that are currently vacant
+    starting_vacancy_rate = 0.22 
+
+    # Calculate the initial number of vacant positions
+    starting_vacancies = int(total_positions * starting_vacancy_rate)
+
+    # Probability that a hire is internal
+    internal_hire_probability = 0.42 
+
+    # Number of pay periods between a new vacancy and recruitment process started
+    vacancy_to_recruitment_delay = 1 
+
+    # New vacancy generation
+    average_new_vacancies_per_pp = 36
+
+    # Number of pay periods to simulate
+    simulation_periods = 78 # 3 years
+
+    # Number of Monte Carlo simulations
+    number_of_simulations = 100
+    
+    
+    ##### Import and Process Historical Data #####
+
+    # Process historical hiring data
+    historical_data_file = "synthetic_federal_hiring_data.csv"
     historical = process_historical_data(historical_data_file, pay_period_length)
 
-    # Average recruitments per pay period
-    average_recruitments_per_pp = historical["average_recruitments_per_pp"]
-
-    # Historical recruitment counts
+    # Historical number of recruitments per pay period
     recruitments_per_pp = historical["recruitments_per_pp"]
-
-    # Probability a recruitment action results in at least one selection
-    selection_rate = historical["selection_rate"]
-
-    # Average number of certificates per recruitment
-    certificates_per_recruitment = historical["certificates_per_recruitment"]
-
-    # Average number of selections per certificate
-    selections_per_certificate = historical["selections_per_certificate"]
     
-    # Array of selections per recruitmnet
+    # Array of selections per recruitment
     selections_per_recruitment = historical["selections_per_recruitment"]
     
     # Probability a selection results in a hire
@@ -53,43 +68,23 @@ def main():
     historical_timelines_pp = historical["historical_timelines_pp"]
     
     
+    ##### Arrays to Store Simulation Results #####
 
-    ##### Simulation Parameters and Initial Conditions #####
-
-    # Number of authorized positions in the Coast Guard
-    total_positions = 10000 ##### ASK FOR THIS NUMBER #######
-
-    # Percentage of authorized positions that are vacant initially
-    starting_vacancy_rate = 0.22 ##### ASK FOR THIS NUMBER #######
-
-    # Calculate the initial number of vacant and filled positions
-    starting_vacancies = int(total_positions * starting_vacancy_rate)
-    starting_filled_positions = total_positions - starting_vacancies
-
-    # Probability that a completed hire is internal
-    internal_hire_probability = 0.42 ##### ASK FOR THIS NUMBER #######
-
-    # Number of pay periods between a new vacancy and recruitment process started
-    vacancy_to_recruitment_delay = 1 ##### ASK FOR THIS NUMBER #######
-
-    # New vacancy generation
-    average_new_vacancies_per_pp = 36
-
-    # Number of pay periods to simulate (two years)
-    simulation_periods = 52
-
-    # Number of Monte Carlo simulations
-    number_of_simulations = 100
-
-    # Initialize arrays to store results from each simulation
+    # Vacancy rate after each pay period across all simulations
     vacancy_rate_results = np.zeros((number_of_simulations, simulation_periods + 1))
     
-    # Recruitment pipeline results by stage for visualizations
+    # Array to store the number of vacancies in vacancy queue in each pay period across all simulations
+    vacancy_queue_results = np.zeros((number_of_simulations, simulation_periods + 1))
+    
+    # Array to store the number of recruitments in the recruitment pipeline in each pay period across all simulations
     recruitment_pipeline_results = np.zeros((number_of_simulations, simulation_periods + 1))
+    
+    # Recruitment pipeline results by stage for visualizations
     applicantlist_results = np.zeros((number_of_simulations, simulation_periods + 1))
     certificate_results = np.zeros((number_of_simulations, simulation_periods + 1))
     tjo_results = np.zeros((number_of_simulations, simulation_periods + 1))
     eod_results = np.zeros((number_of_simulations, simulation_periods + 1))
+    
     
     ##### Monte Carlo Simulation #####
 
@@ -102,7 +97,7 @@ def main():
         vacancy_rate_results[simulation, 0] = (current_vacancies / total_positions)
         
         # Store vacancies waiting for recruitment initiation.
-        vacancy_queue = []
+        vacancy_queue = [starting_vacancies]
 
         # Store recruitment actions currently in progress.
         recruitment_pipeline = []
@@ -236,28 +231,149 @@ def main():
 
             recruitment_pipeline = remaining_pipeline
             
+            # Record total vacancies waiting for recruitment
+            vacancy_queue_results[simulation, period + 1] = sum(vacancy_queue)
+
+            # Record total recruitment actions in progress
+            recruitment_pipeline_results[simulation, period + 1] = len(recruitment_pipeline)    
             
+            # Count recruitment actions in each pipeline stage
+            for recruitment in recruitment_pipeline:
+
+                if recruitment["period_applicantlist"] > period:
+                    applicantlist_results[simulation, period + 1] += 1
+
+                elif recruitment["period_cert"] is not None and recruitment["period_cert"] > period:
+                    certificate_results[simulation, period + 1] += 1
+
+                elif recruitment["period_tjo"] is not None and recruitment["period_tjo"] > period:
+                    tjo_results[simulation, period + 1] += 1
+
+                elif recruitment["period_eod"] is not None and recruitment["period_eod"] > period:
+                    eod_results[simulation, period + 1] += 1        
 
             # Calculate vacancy rate
             vacancy_rate_results[simulation, period + 1] = (current_vacancies / total_positions)
-
 
     # ============================================================
     # ANALYZE MONTE CARLO RESULTS
     # ============================================================
 
-    # Calculate average vacancy rate across all simulations.
+    # Calculate average vacancy rate across all simulations
     average_vacancy_rate = np.mean(vacancy_rate_results, axis=0)
 
-    # Calculate standard deviation across all simulations.
+    # Calculate standard deviation across all simulations
     vacancy_rate_std = np.std(vacancy_rate_results, axis=0)
+    
+    # Average vacancy queue and recruitment pipeline
+    average_vacancy_queue = np.mean(vacancy_queue_results, axis=0)
+    average_recruitment_pipeline = np.mean(recruitment_pipeline_results, axis=0)
 
+    # Average recruitment actions by stage
+    average_applicantlist = np.mean(applicantlist_results, axis=0)
+    average_certificate = np.mean(certificate_results, axis=0)
+    average_tjo = np.mean(tjo_results, axis=0)
+    average_eod = np.mean(eod_results, axis=0)
+
+    # Average vacancy rate
+    average_vacancy_rate = np.mean(vacancy_rate_results, axis=0)
 
     # ============================================================
     # PLOT SIMULATION RESULTS
     # ============================================================
 
     pay_periods = np.arange(simulation_periods + 1)
+    
+    plt.figure(figsize=(10, 6))
+
+    plt.stackplot(
+        pay_periods,
+        average_applicantlist,
+        average_certificate,
+        average_tjo,
+        average_eod,
+        labels=[
+            "Awaiting Applicant List",
+            "Awaiting Certificate",
+            "Awaiting TJO",
+            "Awaiting EOD"
+        ],
+        alpha=0.8
+    )
+
+    plt.xlabel("Pay Period")
+    plt.ylabel("Number of Recruitment Actions")
+    plt.title("Average Recruitment Pipeline by Stage")
+
+    plt.legend(loc="upper left")
+    plt.grid(alpha=0.3)
+
+    plt.tight_layout()
+    plt.show()
+    
+
+    plt.figure(figsize=(10, 6))
+
+    plt.plot(
+        pay_periods,
+        average_vacancy_queue,
+        label="Vacancies Waiting for Recruitment"
+    )
+
+    plt.plot(
+        pay_periods,
+        average_recruitment_pipeline,
+        label="Recruitment Actions in Progress"
+    )
+
+    plt.xlabel("Pay Period")
+    plt.ylabel("Average Number")
+    plt.title("Vacancy Queue vs. Recruitment Pipeline")
+
+    plt.legend()
+    plt.grid(alpha=0.3)
+
+    plt.tight_layout()
+    plt.show()
+    
+    # Calculate 5th and 95th percentile vacancy rates
+    lower_percentile = np.percentile(vacancy_rate_results, 5, axis=0)
+    upper_percentile = np.percentile(vacancy_rate_results, 95, axis=0)
+
+    plt.figure(figsize=(10, 6))
+
+    # Plot average vacancy rate
+    plt.plot(
+        pay_periods,
+        average_vacancy_rate * 100,
+        label="Average Vacancy Rate"
+    )
+
+    # Plot uncertainty range
+    plt.fill_between(
+        pay_periods,
+        lower_percentile * 100,
+        upper_percentile * 100,
+        alpha=0.2,
+        label="5th–95th Percentile"
+    )
+
+    # Plot initial vacancy rate
+    plt.axhline(
+        starting_vacancies / total_positions * 100,
+        linestyle="--",
+        label="Initial Vacancy Rate"
+    )
+
+    plt.xlabel("Pay Period")
+    plt.ylabel("Vacancy Rate (%)")
+    plt.title("Monte Carlo Simulation: Vacancy Rate Over Time")
+
+    plt.legend()
+    plt.grid(alpha=0.3)
+
+    plt.tight_layout()
+    plt.show()
 
     plt.figure(figsize=(10, 5))
 
@@ -274,192 +390,6 @@ def main():
     plt.legend()
 
     plt.show()
-
-
-##### HISTORICAL DATA PROCESSING FUNCTION #####
-
-def process_historical_data(csv_file, pay_period_length):
-    
-    # Import historical hiring data
-    data = pd.read_csv(csv_file)
-    
-    # Convert date columns to datetime format
-    date_columns = [
-        "RPA_Initiated_Date",
-        "Cert_Issued_Date",
-        "TJO_Accepted_Date",
-        "EOD_Date",
-        "Application_Closing_Date",
-        "HR_Screening_Completed_Date"
-    ]
-
-    for column in date_columns:
-        data[column] = pd.to_datetime(data[column], errors="coerce")
-        
-    # Total recruitments from historical data
-    total_recruitments = len(data)
-
-    # Determine the date range of the dataset
-    start_date = data["RPA_Initiated_Date"].min()
-    end_date = data["RPA_Initiated_Date"].max()
-
-    total_days = (end_date - start_date).days + 1
-    total_pay_periods = total_days / pay_period_length
-
-    # Calculate  historical average recruitment volume
-    average_recruitments_per_pp = total_recruitments / total_pay_periods
-
-    print("\nRECRUITMENT VOLUME")
-    print("-----------------------------------")
-    print(f"Total recruitments: {total_recruitments}")
-    print(f"Average recruitments per pay period: {average_recruitments_per_pp:.2f}")
-
-    ##### Historical Recruitments per Pay Period #####
-
-    recruitments_per_pp = []
-
-    # Total Number of Pay Periods in the Historical Data
-    number_of_periods = int(total_days / pay_period_length) + 1
-
-    for period in range(number_of_periods):
-
-        # Determine the start and end dates of the pay period
-        period_start = start_date + pd.Timedelta(days=period * 14)
-        period_end = period_start + pd.Timedelta(days=14)
-        
-        # Count recruitments initiated during this pay period
-        count = 0
-
-        for date in data["RPA_Initiated_Date"]:
-
-            if date >= period_start and date < period_end:
-                count = count + 1
-
-        recruitments_per_pp.append(count)
-
-    # Generate pay-period numbers starting at 1
-    pay_period_numbers = range(1, len(recruitments_per_pp) + 1)
-
-    # Plot recruitment volume
-    plt.figure(figsize=(10, 5))
-
-    plt.bar(
-        pay_period_numbers,
-        recruitments_per_pp,
-        edgecolor="black"
-    )
-
-    plt.xlabel("Pay Period")
-    plt.ylabel("Number of Recruitments")
-    plt.title("Recruitment Actions per Pay Period")
-    plt.grid(axis="y")
-
-    plt.show()
-
-
-    ##### Historical Hiring Funnel Statistics #####
-
-    # Number of recruitment actions that resulted in at least one candidate being selected
-    actions_with_selections = (data["Selections_TJOs"] > 0).sum()
-
-    # Total number of certificates issued across all recruitment actions
-    total_certificates = data["Certs_Issued"].sum()
-
-    # Total number of individual candidates selected across all recruitment actions
-    total_selections = data["Selections_TJOs"].sum()
-
-    # Total number of candidates who reached their EOD date. This represents the total number of completed hires
-    total_hires = data["Hired_EODs"].sum()
-
-    # Percentage of recruitment actions that resulted in at least one candidate being selected
-    selection_rate = actions_with_selections / total_recruitments
-
-    # Percentage of individual selections that ultimately resulted in a completed hire
-    stick_rate = total_hires / total_selections
-
-    # AVerage number of completed hires per recruitment action
-    overall_hiring_rate = total_hires / total_recruitments
-
-    # Average number of certificates issued per recruitment action
-    certificates_per_recruitment = total_certificates / total_recruitments
-
-    # Average number of individual selections per certificate
-    selections_per_certificate = total_selections / total_certificates
-    
-    # Number of selections per recruitment action
-    selections_per_recruitment = data["Selections_TJOs"].values.tolist()
-
-    # Display the percentage of activity progressing through the different stages of the hiring process.
-    print("\nCONVERSION RATES")
-    print("-----------------------------------")
-    print(f"Recruitment selection rate: {selection_rate:.2%}")
-    print(f"Selection-to-hire stick rate: {stick_rate:.2%}")
-    print(f"Average hires per recruitment action: {overall_hiring_rate:.2%}")
-
-
-    ##### Hiring Timelines #####
-
-    # Calculate time between each hiring stage
-    data["RPA_to_Appl"] = (data["Application_Closing_Date"] - data["RPA_Initiated_Date"]).dt.days
-    data["Appl_to_Cert"] = (data["Cert_Issued_Date"] -data["Application_Closing_Date"]).dt.days
-    data["Cert_to_TJO"] = (data["TJO_Accepted_Date"] - data["Cert_Issued_Date"]).dt.days
-    data["TJO_to_EOD"] = (data["EOD_Date"] - data["TJO_Accepted_Date"]).dt.days
-
-    # Remove missing observations    
-    complete_timelines = data.dropna(
-        subset=[
-            "RPA_to_Appl",
-            "Appl_to_Cert",
-            "Cert_to_TJO",
-            "TJO_to_EOD"
-        ]
-    )
-        
-    historical_timelines_pp = []
-    
-    for i in range(len(complete_timelines)):
-
-        # Extract timeline value
-        rpa_to_appl = complete_timelines["RPA_to_Appl"].values[i]
-        appl_to_cert = complete_timelines["Appl_to_Cert"].values[i]
-        cert_to_tjo = complete_timelines["Cert_to_TJO"].values[i]
-        tjo_to_eod = complete_timelines["TJO_to_EOD"].values[i]
-
-        # Convert observed durations into pay periods
-        rpa_to_appl = int(np.ceil(rpa_to_appl / pay_period_length))
-        appl_to_cert = int(np.ceil(appl_to_cert / pay_period_length))
-        cert_to_tjo = int(np.ceil(cert_to_tjo / pay_period_length))
-        tjo_to_eod = int(np.ceil(tjo_to_eod / pay_period_length))
-
-        historical_timelines_pp.append([
-            rpa_to_appl,
-            appl_to_cert,
-            cert_to_tjo,
-            tjo_to_eod
-        ])
-
-    historical_results = {
-
-        # Recruitment volume
-        "total_recruitments": total_recruitments,
-        "average_recruitments_per_pp": average_recruitments_per_pp,
-        "recruitments_per_pp": recruitments_per_pp,
-
-        # Hiring funnel
-        "total_certificates": total_certificates,
-        "total_selections": total_selections,
-        "total_hires": total_hires,
-        "selection_rate": selection_rate,
-        "stick_rate": stick_rate,
-        "certificates_per_recruitment": certificates_per_recruitment,
-        "selections_per_certificate": selections_per_certificate,
-        "selections_per_recruitment": selections_per_recruitment,
-        
-        # Hiring Funnel Timelines
-        "historical_timelines_pp": historical_timelines_pp
-    }
-
-    return historical_results
 
 if __name__ == "__main__":
     main()
