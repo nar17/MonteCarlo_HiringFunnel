@@ -34,13 +34,29 @@ def main():
     vacancy_to_recruitment_delay = 1 
 
     # New vacancy generation
-    average_new_vacancies_per_pp = 36
+    average_new_vacancies_per_pp = 20
 
     # Number of pay periods to simulate
     simulation_periods = 78 # 3 years
 
     # Number of Monte Carlo simulations
-    number_of_simulations = 100
+    number_of_simulations = 10
+    
+    
+    ##### Scenario Parameters #####
+    
+    # For simulating GOVERNMENT SHUTDOWN (HIRING FREEZE)
+    # Pay periods when a hiring freeze is in effect
+    # hiring_freeze_periods = [20, 21, 22, 23]
+    hiring_freeze_periods = []
+
+    # For simulating End-of-Year increased departures
+    # Pay periods when new vacancies increase
+    # vacancy_spike_periods = [26, 52]
+    vacancy_spike_periods = []
+
+    # Multiplier applied to average new vacancies during the spike
+    vacancy_spike_multiplier = 2.5
     
     
     ##### Import and Process Historical Data #####
@@ -59,8 +75,10 @@ def main():
     stick_rate = historical["stick_rate"]
     
     # Historical hiring timeline  by pay periods
-    historical_timelines_pp = historical["historical_timelines_pp"]
-    
+    rpa_to_appl_pp = historical["rpa_to_appl_pp"]
+    appl_to_cert_pp = historical["appl_to_cert_pp"]
+    cert_to_tjo_pp = historical["cert_to_tjo_pp"]
+    tjo_to_eod_pp = historical["tjo_to_eod_pp"]
     
     ##### Arrays to Store Simulation Results #####
 
@@ -86,9 +104,11 @@ def main():
         
         print(simulation)
         
-        # Initialize number of vacancies
+        # Initialize number of vacancies and store initial conditions in results
         current_vacancies = starting_vacancies
-        vacancy_rate_results[simulation, 0] = (current_vacancies / total_positions)
+        vacancy_rate_results[simulation, 0] = (current_vacancies / total_positions)  
+        vacancy_queue_results[simulation, 0] = starting_vacancies
+        recruitment_pipeline_results[simulation, 0] = 0
         
         # Store vacancies waiting for recruitment initiation.
         vacancy_queue = [starting_vacancies]
@@ -97,22 +117,68 @@ def main():
         recruitment_pipeline = []
         
         for period in range(simulation_periods):
+            
+            # Track hiring outcomes during this pay period
+            # external_hires_completed = 0
+            # internal_hires_completed = 0
+            # total_hires_completed = 0
+            
+            # If period is during a vacancy spike period
+            if period in vacancy_spike_periods:
+                
+                # Multiply by spike multiplier
+                vacancy_rate_mean = (average_new_vacancies_per_pp * vacancy_spike_multiplier)
+                
+            # Otherwise, use historical mean
+            else:
+                vacancy_rate_mean = average_new_vacancies_per_pp
 
             # Generate new vacancies from employee departures
-            new_vacancies = np.random.poisson(average_new_vacancies_per_pp)
-            vacancy_queue.append(new_vacancies)
-
-            # New vacancies that are ready to enter recruitment pipeline
-            if period + 1 > vacancy_to_recruitment_delay:
-                 eligible_vacancies = sum(vacancy_queue[:period + 1 - vacancy_to_recruitment_delay])
-            else:
-                eligible_vacancies = 0
-                
-            # Sample the number of recruitments from historical data
-            recruitments_created = np.random.choice(recruitments_per_pp)
+            new_vacancies = np.random.poisson(vacancy_rate_mean)
             
-            # Cannot initiate more recruitments than eligible vacancies
-            recruitments_created = min(recruitments_created, eligible_vacancies)
+            # Do not generate more vacancies than currently filled positions
+            new_vacancies = min(new_vacancies, total_positions - current_vacancies)
+            
+            # Update total organizational vacancies
+            current_vacancies += new_vacancies
+            
+            # Add new vacancies to vacancy queue
+            vacancy_queue.append(new_vacancies)
+                
+            # Determine whether hiring is frozen this pay period
+            if period in hiring_freeze_periods:
+
+                # No new recruitment actions can be initiated
+                recruitments_created = 0
+                
+                for recruitment in recruitment_pipeline:
+
+                    # Shift future milestones forward by one pay period
+                    if recruitment["period_applicantlist"] >= period:
+                        recruitment["period_applicantlist"] += 1
+
+                    if recruitment["period_cert"] >= period:
+                        recruitment["period_cert"] += 1
+
+                    if recruitment["period_tjo"] >= period:
+                        recruitment["period_tjo"] += 1
+
+                    if recruitment["period_eod"] >= period:
+                        recruitment["period_eod"] += 1
+                   
+            else:
+                
+                # Otherwise sample the number of recruitments from historical data       
+                recruitments_created = np.random.choice(recruitments_per_pp)
+                
+                 # New vacancies that are ready to enter recruitment pipeline
+                if period + 1 > vacancy_to_recruitment_delay:
+                    eligible_vacancies = sum(vacancy_queue[:period + 1 - vacancy_to_recruitment_delay])
+                else:
+                    eligible_vacancies = 0
+            
+                # Cannot initiate more recruitments than eligible vacancies
+                recruitments_created = min(recruitments_created, eligible_vacancies)
             
             # Remove recruited vacancies from the vacancy queue, starting with the oldest
             remaining_recruitments = recruitments_created
@@ -134,31 +200,30 @@ def main():
             for i in range(recruitments_created):
                 
                 # Randomly select a historical recruitment timeline
-                eta1= np.random.randint(len(historical_timelines_pp))
-                stage_durations = historical_timelines_pp[eta1]
+                rpa_to_appl = np.random.choice(rpa_to_appl_pp)
+                appl_to_cert = np.random.choice(appl_to_cert_pp)
+                cert_to_tjo = np.random.choice(cert_to_tjo_pp)
+                tjo_to_eod = np.random.choice(tjo_to_eod_pp)
                 
                 # Create recruitment dictionary
                 recruitment = {
                     
                     "period_initiated": period,
                     
-                    # Sampled stage durations
-                    "rpa_to_appl_duration": stage_durations[0],
-                    "appl_to_cert_duration": stage_durations[1],
-                    "cert_to_tjo_duration": stage_durations[2],
-                    "tjo_to_eod_duration": stage_durations[3],
-                    
                     # Scheduled completion periods
-                    "period_applicantlist": period + stage_durations[0],
-                    "period_cert": None,
-                    "period_tjo": None,
-                    "period_eod": None,
+                    "period_applicantlist": period + rpa_to_appl,
+                    "period_cert": period + rpa_to_appl + appl_to_cert,
+                    "period_tjo": period + rpa_to_appl + appl_to_cert + cert_to_tjo,
+                    "period_eod": period + rpa_to_appl + appl_to_cert + cert_to_tjo + tjo_to_eod,
                     
                     # Hiring outcomes
-                    "number_of_selections": 0,
-                    "number_of_hires": 0,
+                    "number_of_selections": None,
+                    "number_of_hires": None,
                     "internal_hires": 0,
-                    "external_hires": 0
+                    "external_hires": 0,
+                    
+                    # Prevent processing a completed action again
+                    "resolved": False
                 }
                 
                 # Add to recruitment pipeline
@@ -166,60 +231,74 @@ def main():
                 
             for recruitment in recruitment_pipeline:
                 
-                # Advance recruitments where Applicant List has been created
-                if (recruitment["period_applicantlist"] <= period and recruitment["period_cert"] is None):
+                # Skip recruitment actions already completed
+                if recruitment["resolved"]:
+                    continue
                     
-                    # Update Certificate period
-                    recruitment["period_cert"] = recruitment["period_applicantlist"] + recruitment["appl_to_cert_duration"]
-                
-                # Generate selections for eligible recruitments                
-                if (recruitment["period_cert"] is not None and recruitment["period_cert"] <= period and recruitment["period_tjo"] is None):
+                if (recruitment["period_cert"] <= period and recruitment["number_of_selections"] is None):
                     
                     # Sample the number of selections from historical data
                     recruitment["number_of_selections"] = np.random.choice(selections_per_recruitment)
                     
-                    # Update TJO period
-                    recruitment["period_tjo"] = recruitment["period_cert"] + recruitment["cert_to_tjo_duration"]
+                    # If there are no selections, close recruitment
+                    if recruitment["number_of_selections"] == 0:
+                        
+                        # Return unsuccessful recruitment to the vacancy queue
+                        vacancy_queue[period + 1] += 1
+                        
+                        # Recruitment is finished
+                        recruitment["resolved"] = True
                     
-                # Generate TJOs for eligible selections
-                if (recruitment["period_tjo"] is not None and recruitment["period_tjo"] <= period and recruitment["period_eod"] is None):
+                # Generate number of hires for eligible selections
+                if (not recruitment["resolved"] and recruitment["period_tjo"] <= period and recruitment["number_of_hires"] is None):
 
                     # Determine number of selections that become hires
                     recruitment["number_of_hires"] = np.random.binomial(recruitment["number_of_selections"],stick_rate)
-
-                    # If there are no hires, close the recruitment 
-                    if recruitment["number_of_hires"] == 0:
-                        recruitment["period_eod"] = period
-                        
-                    else:
-                        # Update EOD period
-                        recruitment["period_eod"] = (recruitment["period_tjo"] + recruitment["tjo_to_eod_duration"])
-                        
-                # Complete hires that reach EOD
-                if (recruitment["period_eod"] is not None and recruitment["period_eod"] <= period):
                     
                     # Cannot hire more people than there are vacancies
                     recruitment["number_of_hires"] = min(recruitment["number_of_hires"], current_vacancies)
+
+                    # If there are no hires, close the recruitment 
+                    if recruitment["number_of_hires"] == 0:
+                        
+                        # Return unsuccessful recruitment to the vacancy queue
+                        vacancy_queue[period + 1] += 1
+                        
+                        # Close recruitment
+                        recruitment["resolved"] = True
+                        
+                # Complete hires that reach EOD
+                if (not recruitment["resolved"] and recruitment["period_eod"] <= period):
                     
                     # Determine number of internal hires
                     recruitment["internal_hires"] = np.random.binomial(recruitment["number_of_hires"], internal_hire_probability)
 
                     # Calculate number of external hires
                     recruitment["external_hires"] = (recruitment["number_of_hires"] - recruitment["internal_hires"])
-
+                    
+                    # Close recruitment
+                    recruitment["resolved"] = True
+                    
+                    # Remove additional hires from the vacancy queue is recruitment resulted in multiple hires
+                    vacancy_queue[period + 1] -= (recruitment["number_of_hires"] - 1)
+                    
+                    # Add new vacancies to queue for interal hires
+                    vacancy_queue[period + 1] += recruitment["internal_hires"]
+                    
                     # Update number of vacancies for external hires
                     current_vacancies -= recruitment["external_hires"]
-
-                    # Add new vacancies to queue for interal hires
-                    vacancy_queue[period] += recruitment["internal_hires"]
-
+                    
+                    # Track hires completed during this pay period
+                    # total_hires_completed += recruitment["number_of_hires"]
+                    # internal_hires_completed += recruitment["internal_hires"]
+                    # external_hires_completed += recruitment["external_hires"]
 
             remaining_pipeline = []
 
             for recruitment in recruitment_pipeline:
 
                 # Keep recruitment actions that have not reached EOD
-                if (recruitment["period_eod"] is None or recruitment["period_eod"] > period):
+                if (not recruitment["resolved"]):
 
                     remaining_pipeline.append(recruitment)
 
@@ -248,7 +327,16 @@ def main():
 
             # Calculate vacancy rate
             vacancy_rate_results[simulation, period + 1] = (current_vacancies / total_positions)
-
+            
+            #### Print outputs for troubleshooting
+            # print(
+                # f"Period: {period + 1}, "
+                # f"New Vacancies: {new_vacancies}, "
+                # f"Total Hires: {total_hires_completed}, "
+                # f"Internal Hires: {internal_hires_completed}, "
+                # f"External Hires: {external_hires_completed}, "
+                # f"Current Vacancies: {current_vacancies}"
+            # ) 
 
     ##### Analyze and Plot Results #####
     
