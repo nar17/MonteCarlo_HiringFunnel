@@ -2,7 +2,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 def plot_results(
-    
     vacancy_rate_results,
     vacancy_queue_results,
     recruitment_pipeline_results,
@@ -13,8 +12,8 @@ def plot_results(
     simulation_periods,
     total_positions,
     starting_vacancies
-    
 ):
+    
     # Calculate average vacancy rate across all simulations
     average_vacancy_rate = np.mean(vacancy_rate_results, axis=0)
 
@@ -30,18 +29,15 @@ def plot_results(
     average_certificate = np.mean(certificate_results, axis=0)
     average_tjo = np.mean(tjo_results, axis=0)
     average_eod = np.mean(eod_results, axis=0)
+    
 
-    # Average vacancy rate
-    average_vacancy_rate = np.mean(vacancy_rate_results, axis=0)
+    ##### Plot Simulation Results #####
 
-    # ============================================================
-    # PLOT SIMULATION RESULTS
-    # ============================================================
-
+    # Generate pay period numbers for x-axis
     pay_periods = np.arange(simulation_periods + 1)
     
+    # Plot Recruitment Pipeline by Stage in the Hiring Funnel
     plt.figure(figsize=(10, 6))
-
     plt.stackplot(
         pay_periods,
         average_applicantlist,
@@ -56,20 +52,17 @@ def plot_results(
         ],
         alpha=0.8
     )
-
     plt.xlabel("Pay Period")
     plt.ylabel("Number of Recruitment Actions")
     plt.title("Average Recruitment Pipeline by Stage")
-
     plt.legend(loc="upper left")
     plt.grid(alpha=0.3)
-
     plt.tight_layout()
     plt.show()
     
 
+    # Plot Number of Vacancies in Queue and Number of Recruitments in Pipeline 
     plt.figure(figsize=(10, 6))
-
     plt.plot(
         pay_periods,
         average_vacancy_queue,
@@ -85,18 +78,18 @@ def plot_results(
     plt.xlabel("Pay Period")
     plt.ylabel("Average Number")
     plt.title("Vacancy Queue vs. Recruitment Pipeline")
-
     plt.legend()
     plt.grid(alpha=0.3)
-
     plt.tight_layout()
     plt.show()
+    
+    
+    # Plot Average Vacancy Rate with 5th and 95th Percentile
+    plt.figure(figsize=(10, 6))
     
     # Calculate 5th and 95th percentile vacancy rates
     lower_percentile = np.percentile(vacancy_rate_results, 5, axis=0)
     upper_percentile = np.percentile(vacancy_rate_results, 95, axis=0)
-
-    plt.figure(figsize=(10, 6))
 
     # Plot average vacancy rate
     plt.plot(
@@ -114,37 +107,12 @@ def plot_results(
         label="5th–95th Percentile"
     )
 
-    # Plot initial vacancy rate
-    plt.axhline(
-        starting_vacancies / total_positions * 100,
-        linestyle="--",
-        label="Initial Vacancy Rate"
-    )
-
     plt.xlabel("Pay Period")
     plt.ylabel("Vacancy Rate (%)")
     plt.title("Monte Carlo Simulation: Vacancy Rate Over Time")
-
     plt.legend()
     plt.grid(alpha=0.3)
-
     plt.tight_layout()
-    plt.show()
-
-    plt.figure(figsize=(10, 5))
-
-    plt.plot(
-        pay_periods,
-        average_vacancy_rate * 100,
-        label="Average Vacancy Rate"
-    )
-
-    plt.xlabel("Pay Period")
-    plt.ylabel("Vacancy Rate (%)")
-    plt.title("Projected Organizational Vacancy Rate")
-    plt.grid()
-    plt.legend()
-
     plt.show()
     
     return {
