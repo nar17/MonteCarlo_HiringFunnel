@@ -28,15 +28,6 @@ def process_historical_data(csv_file, pay_period_length):
     end_date = data["RPA_Initiated_Date"].max()
 
     total_days = (end_date - start_date).days + 1
-    total_pay_periods = total_days / pay_period_length
-
-    # Calculate  historical average recruitment volume
-    average_recruitments_per_pp = total_recruitments / total_pay_periods
-
-    print("\nRECRUITMENT VOLUME")
-    print("-----------------------------------")
-    print(f"Total recruitments: {total_recruitments}")
-    print(f"Average recruitments per pay period: {average_recruitments_per_pp:.2f}")
 
     ##### Historical Recruitments per Pay Period #####
 
