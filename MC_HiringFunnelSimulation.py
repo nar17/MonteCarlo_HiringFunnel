@@ -42,6 +42,9 @@ def main():
     # Number of Monte Carlo simulations
     number_of_simulations = 10
     
+    # Set random seed
+    rng = np.random.default_rng(42)
+    
     
     ##### Scenario Parameters #####
     
@@ -134,7 +137,7 @@ def main():
                 vacancy_rate_mean = average_new_vacancies_per_pp
 
             # Generate new vacancies from employee departures
-            new_vacancies = np.random.poisson(vacancy_rate_mean)
+            new_vacancies = rng.poisson(vacancy_rate_mean)
             
             # Do not generate more vacancies than currently filled positions
             new_vacancies = min(new_vacancies, total_positions - current_vacancies)
@@ -169,7 +172,7 @@ def main():
             else:
                 
                 # Otherwise sample the number of recruitments from historical data       
-                recruitments_created = np.random.choice(recruitments_per_pp)
+                recruitments_created = rng.choice(recruitments_per_pp)
                 
                  # New vacancies that are ready to enter recruitment pipeline
                 if period + 1 > vacancy_to_recruitment_delay:
@@ -200,10 +203,10 @@ def main():
             for i in range(recruitments_created):
                 
                 # Randomly select a historical recruitment timeline
-                rpa_to_appl = np.random.choice(rpa_to_appl_pp)
-                appl_to_cert = np.random.choice(appl_to_cert_pp)
-                cert_to_tjo = np.random.choice(cert_to_tjo_pp)
-                tjo_to_eod = np.random.choice(tjo_to_eod_pp)
+                rpa_to_appl = rng.choice(rpa_to_appl_pp)
+                appl_to_cert = rng.choice(appl_to_cert_pp)
+                cert_to_tjo = rng.choice(cert_to_tjo_pp)
+                tjo_to_eod = rng.choice(tjo_to_eod_pp)
                 
                 # Create recruitment dictionary
                 recruitment = {
@@ -238,7 +241,7 @@ def main():
                 if (recruitment["period_cert"] <= period and recruitment["number_of_selections"] is None):
                     
                     # Sample the number of selections from historical data
-                    recruitment["number_of_selections"] = np.random.choice(selections_per_recruitment)
+                    recruitment["number_of_selections"] = rng.choice(selections_per_recruitment)
                     
                     # If there are no selections, close recruitment
                     if recruitment["number_of_selections"] == 0:
@@ -253,7 +256,7 @@ def main():
                 if (not recruitment["resolved"] and recruitment["period_tjo"] <= period and recruitment["number_of_hires"] is None):
 
                     # Determine number of selections that become hires
-                    recruitment["number_of_hires"] = np.random.binomial(recruitment["number_of_selections"],stick_rate)
+                    recruitment["number_of_hires"] = rng.binomial(recruitment["number_of_selections"],stick_rate)
                     
                     # Cannot hire more people than there are vacancies
                     recruitment["number_of_hires"] = min(recruitment["number_of_hires"], current_vacancies)
@@ -271,7 +274,7 @@ def main():
                 if (not recruitment["resolved"] and recruitment["period_eod"] <= period):
                     
                     # Determine number of internal hires
-                    recruitment["internal_hires"] = np.random.binomial(recruitment["number_of_hires"], internal_hire_probability)
+                    recruitment["internal_hires"] = rng.binomial(recruitment["number_of_hires"], internal_hire_probability)
 
                     # Calculate number of external hires
                     recruitment["external_hires"] = (recruitment["number_of_hires"] - recruitment["internal_hires"])
@@ -301,18 +304,7 @@ def main():
                 if (not recruitment["resolved"]):
 
                     remaining_pipeline.append(recruitment)
-
-            recruitment_pipeline = remaining_pipeline
-            
-            # Record total vacancies waiting for recruitment
-            vacancy_queue_results[simulation, period + 1] = sum(vacancy_queue)
-
-            # Record total recruitment actions in progress
-            recruitment_pipeline_results[simulation, period + 1] = len(recruitment_pipeline)    
-            
-            # Count recruitment actions in each pipeline stage
-            for recruitment in recruitment_pipeline:
-
+                    
                 if recruitment["period_applicantlist"] > period:
                     applicantlist_results[simulation, period + 1] += 1
 
@@ -323,7 +315,15 @@ def main():
                     tjo_results[simulation, period + 1] += 1
 
                 elif recruitment["period_eod"] is not None and recruitment["period_eod"] > period:
-                    eod_results[simulation, period + 1] += 1        
+                    eod_results[simulation, period + 1] += 1  
+
+            recruitment_pipeline = remaining_pipeline
+            
+            # Record total vacancies waiting for recruitment
+            vacancy_queue_results[simulation, period + 1] = sum(vacancy_queue)
+
+            # Record total recruitment actions in progress
+            recruitment_pipeline_results[simulation, period + 1] = len(recruitment_pipeline)    
 
             # Calculate vacancy rate
             vacancy_rate_results[simulation, period + 1] = (current_vacancies / total_positions)
@@ -350,7 +350,8 @@ def main():
         eod_results,
         simulation_periods,
         total_positions,
-        starting_vacancies
+        starting_vacancies,
+        number_of_simulations
     )
 
 
