@@ -22,8 +22,12 @@ def plot_results(
     vacancy_rate_std = np.std(vacancy_rate_results, axis=0)
 
    #############################################
+   
     # Calculate standard error 
     vacancy_rate_se = vacancy_rate_std / np.sqrt(number_of_simulations)
+    
+    # Calculate relative standard error
+    vacancy_rate_rse = vacancy_rate_se / average_vacancy_rate
 
     ##### PLOT MONTE CARLO STANDARD ERROR #####
 
@@ -60,7 +64,7 @@ def plot_results(
     print(f"Final average vacancy rate: {average_vacancy_rate[-1] * 100:.3f}%")
     print(f"Final standard deviation: {vacancy_rate_std[-1] * 100:.3f} percentage points")
     print(f"Final standard error: {vacancy_rate_se[-1] * 100:.3f} percentage points")
-#####################################
+    #####################################
     
     # Average vacancy queue and recruitment pipeline
     average_vacancy_queue = np.mean(vacancy_queue_results, axis=0)
@@ -167,6 +171,6 @@ def plot_results(
         "average_applicantlist": average_applicantlist,
         "average_certificate": average_certificate,
         "average_tjo": average_tjo,
-        "average_eod": average_eod
+        "average_eod": average_eod,
+        "vacancy_rate_rse": vacancy_rate_rse
     }
-
