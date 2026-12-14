@@ -13,6 +13,81 @@ from HiringFunnelSimulation_analysis import plot_results
 
 def main():
     
+    # Trying different numbers of simulation
+    N = [10, 20, 50, 100, 500]
+    
+    # Number of pay periods to simulate
+    simulation_periods = 78 # 3 years
+    
+    # Array to store relative standard error results 
+    RSE_results = np.zeros((len(N), simulation_periods + 1))
+    
+    # Run Monte Carlo Simulation
+    trial = 0
+    for n in N:
+        RSE_results[trial, :] = run_simulation(n, simulation_periods)
+        trial += 1
+        
+        
+    ### Plot RSE vs Number of Simulations 
+    
+    pay_periods = np.arange(simulation_periods + 1)
+    
+    plt.figure(figsize=(10, 5))
+    
+    plt.plot(
+        pay_periods,
+        RSE_results[0, :] * 100,
+        label="N = 10"
+    )
+    
+    plt.plot(
+        pay_periods,
+        RSE_results[1, :] * 100,
+        label="N = 20"
+    )
+    
+    plt.plot(
+            pay_periods,
+            RSE_results[2, :] * 100,
+            label="N = 50"
+        )
+    
+    plt.plot(
+            pay_periods,
+            RSE_results[3, :] * 100,
+            label="N = 100"
+        )
+    
+    plt.plot(
+            pay_periods,
+            RSE_results[4, :] * 100,
+            label="N = 500"
+        )
+    
+    plt.xlabel("Pay Period")
+    plt.ylabel("Relative Standard Error (Percentage Points)")
+    plt.title("Monte Carlo Relative Standard Error of Vacancy Rate")
+    plt.grid()
+    plt.legend()
+    
+    plt.show()
+    
+    plt.figure(figsize=(10, 5))
+    
+    plt.plot(N, RSE_results[:,-1])
+    
+    plt.xlabel("Number of Simulations")
+    plt.ylabel("Relative Standard Error (Percentage Points)")
+    plt.title("Monte Carlo Relative Standard Error of Vacancy Rate During Pay Period 78")
+    plt.grid()
+    plt.legend()
+    
+    plt.show()
+
+    
+def run_simulation(number_of_simulations, simulation_periods):
+    
     ##### Simulation Parameters and Initial Conditions #####
     
     # Pay period is 14 days
@@ -35,12 +110,6 @@ def main():
 
     # New vacancy generation
     average_new_vacancies_per_pp = 20
-
-    # Number of pay periods to simulate
-    simulation_periods = 78 # 3 years
-
-    # Number of Monte Carlo simulations
-    number_of_simulations = 10
     
     # Set random seed
     rng = np.random.default_rng(42)
@@ -168,13 +237,13 @@ def main():
 
                     if recruitment["period_eod"] >= period:
                         recruitment["period_eod"] += 1
-                   
+                
             else:
                 
                 # Otherwise sample the number of recruitments from historical data       
                 recruitments_created = rng.choice(recruitments_per_pp)
                 
-                 # New vacancies that are ready to enter recruitment pipeline
+                # New vacancies that are ready to enter recruitment pipeline
                 if period + 1 > vacancy_to_recruitment_delay:
                     eligible_vacancies = sum(vacancy_queue[:period + 1 - vacancy_to_recruitment_delay])
                 else:
@@ -182,6 +251,12 @@ def main():
             
                 # Cannot initiate more recruitments than eligible vacancies
                 recruitments_created = min(recruitments_created, eligible_vacancies)
+                
+            # Sample all recruitment timelines for this pay period
+            rpa_samples = rng.choice(rpa_to_appl_pp, size=recruitments_created)
+            appl_samples = rng.choice(appl_to_cert_pp, size=recruitments_created)
+            cert_samples = rng.choice(cert_to_tjo_pp, size=recruitments_created)
+            eod_samples = rng.choice(tjo_to_eod_pp, size=recruitments_created)
             
             # Remove recruited vacancies from the vacancy queue, starting with the oldest
             remaining_recruitments = recruitments_created
@@ -202,11 +277,11 @@ def main():
             # Create new recruitment actions
             for i in range(recruitments_created):
                 
-                # Randomly select a historical recruitment timeline
-                rpa_to_appl = rng.choice(rpa_to_appl_pp)
-                appl_to_cert = rng.choice(appl_to_cert_pp)
-                cert_to_tjo = rng.choice(cert_to_tjo_pp)
-                tjo_to_eod = rng.choice(tjo_to_eod_pp)
+                # Randomly select a historical recruitment timeline             
+                rpa_to_appl = rpa_samples[i]
+                appl_to_cert = appl_samples[i]
+                cert_to_tjo = cert_samples[i]
+                tjo_to_eod = eod_samples[i]
                 
                 # Create recruitment dictionary
                 recruitment = {
@@ -351,9 +426,10 @@ def main():
         simulation_periods,
         total_positions,
         starting_vacancies,
-        number_of_simulations
+        number_of_simulations, 
     )
-
-
+    
+    return results["vacancy_rate_rse"]
+    
 if __name__ == "__main__":
     main()
