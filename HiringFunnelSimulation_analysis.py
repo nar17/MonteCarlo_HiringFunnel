@@ -11,7 +11,8 @@ def plot_results(
     eod_results,
     simulation_periods,
     total_positions,
-    starting_vacancies
+    starting_vacancies,
+    number_of_simulations
 ):
     
     # Calculate average vacancy rate across all simulations
@@ -19,6 +20,47 @@ def plot_results(
 
     # Calculate standard deviation across all simulations
     vacancy_rate_std = np.std(vacancy_rate_results, axis=0)
+
+   #############################################
+    # Calculate standard error 
+    vacancy_rate_se = vacancy_rate_std / np.sqrt(number_of_simulations)
+
+    ##### PLOT MONTE CARLO STANDARD ERROR #####
+
+    pay_periods = np.arange(simulation_periods + 1)
+
+    plt.figure(figsize=(10, 5))
+    
+    plt.plot(
+        pay_periods,
+        vacancy_rate_se * 100,
+        label="Monte Carlo Standard Error"
+    )
+    
+    plt.axhline(
+        y=0.10,
+        linestyle="--",
+        label="Illustrative Precision Target (0.10 percentage points)"
+    )
+    
+    plt.xlabel("Pay Period")
+    plt.ylabel("Standard Error (Percentage Points)")
+    plt.title("Monte Carlo Standard Error of Vacancy Rate")
+    plt.grid()
+    plt.legend()
+    
+    plt.show()
+    
+    
+    ##### PRINT FINAL-PERIOD PRECISION #####
+    
+    print("\nMONTE CARLO PRECISION")
+    print("-----------------------------------")
+    print(f"Number of simulations: {number_of_simulations}")
+    print(f"Final average vacancy rate: {average_vacancy_rate[-1] * 100:.3f}%")
+    print(f"Final standard deviation: {vacancy_rate_std[-1] * 100:.3f} percentage points")
+    print(f"Final standard error: {vacancy_rate_se[-1] * 100:.3f} percentage points")
+#####################################
     
     # Average vacancy queue and recruitment pipeline
     average_vacancy_queue = np.mean(vacancy_queue_results, axis=0)
