@@ -14,7 +14,7 @@ from HiringFunnelSimulation_analysis import plot_results
 def main():
     
     # Trying different numbers of simulation
-    N = [10, 20, 50, 100, 500]
+    N = [10, 20, 50, 100, 500, 1000]
     
     # Number of pay periods to simulate
     simulation_periods = 78 # 3 years
@@ -64,6 +64,12 @@ def main():
             RSE_results[4, :] * 100,
             label="N = 500"
         )
+    
+    plt.plot(
+                pay_periods,
+                RSE_results[5, :] * 100,
+                label="N = 1000"
+            )
     
     plt.xlabel("Pay Period")
     plt.ylabel("Relative Standard Error (Percentage Points)")
